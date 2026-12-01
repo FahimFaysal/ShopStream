@@ -1,0 +1,79 @@
+# ShopStream local infrastructure (milestone 1)
+# 3 Kafka brokers in KRaft mode (no ZooKeeper), PostgreSQL for order-service, Kafka UI.
+#
+#   docker compose up -d
+#   Kafka UI:  http://localhost:8080
+#   Brokers from your laptop: localhost:9092,localhost:9093,localhost:9094
+
+x-kafka-common: &kafka-common
+  image: apache/kafka:4.1.1
+  restart: unless-stopped
+  environment: &kafka-env
+    # Each node is both a broker (stores data) and a controller (manages cluster metadata).
+    KAFKA_PROCESS_ROLES: broker,controller
+    KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:29093,2@kafka-2:29093,3@kafka-3:29093
+    KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+    KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+    KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+    # All nodes must share the same cluster id (a base64 UUID, generate with: kafka-storage.sh random-uuid).
+    CLUSTER_ID: 5L6g3nShT-eMCtK--X86sw
+    # Durability defaults for a 3-broker cluster.
+    KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+    KAFKA_MIN_INSYNC_REPLICAS: 2
+    KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+    KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+    KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+    KAFKA_NUM_PARTITIONS: 3
+    # Topics are created by the apps (NewTopic beans), not on first use.
+    KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+services:
+  kafka-1:
+    <<: *kafka-common
+    container_name: kafka-1
+    ports: ["9092:9092"]
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-1:29092,EXTERNAL://localhost:9092
+
+  kafka-2:
+    <<: *kafka-common
+    container_name: kafka-2
+    ports: ["9093:9093"]
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 2
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093,EXTERNAL://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-2:29092,EXTERNAL://localhost:9093
+
+  kafka-3:
+    <<: *kafka-common
+    container_name: kafka-3
+    ports: ["9094:9094"]
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 3
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-3:29092,EXTERNAL://localhost:9094
+
+  kafka-ui:
+    image: kafbat/kafka-ui:latest
+    container_name: kafka-ui
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    depends_on: [kafka-1, kafka-2, kafka-3]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: shopstream
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
+
+  order-db:
+    image: postgres:17
+    container_name: order-db
+    restart: unless-stopped
+    ports: ["5432:5432"]
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: shopstream
+      POSTGRES_PASSWORD: shopstream

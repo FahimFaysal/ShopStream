@@ -1,0 +1,4 @@
+rootProject.name = 'shopstream'
+
+include 'order-service'
+// Milestone 2+: payment-service, notification-service, inventory-service, analytics-service

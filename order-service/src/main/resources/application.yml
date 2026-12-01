@@ -1,0 +1,25 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/orders
+    username: shopstream
+    password: shopstream
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: localhost:9092,localhost:9093,localhost:9094
+    # TODO (milestone 1, you write this): producer settings.
+    #  Look up and decide: key-serializer, value-serializer (JSON for now, Avro in milestone 4),
+    #  and be ready to explain your choice of "acks" in an interview.
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
