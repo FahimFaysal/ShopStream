@@ -1,5 +1,6 @@
 package dev.shopstream.order.domain;
 
+import dev.shopstream.order.messaging.OrderEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,20 +12,22 @@ import java.util.UUID;
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final OrderEventPublisher orderEventPublisher;
 
-    public OrderService(OrderRepository orderRepository) {
+    public OrderService(OrderRepository orderRepository, OrderEventPublisher orderEventPublisher) {
         this.orderRepository = orderRepository;
+        this.orderEventPublisher = orderEventPublisher;
     }
 
     @Transactional
     public Order placeOrder(String customerId, String productId, int quantity, BigDecimal totalAmount) {
         Order order = orderRepository.save(Order.create(customerId, productId, quantity, totalAmount));
 
-        // TODO (milestone 1, you write this): publish an OrderCreated event to the "order-events" topic.
-        //  - Use the order id as the message key. Why? Think about ordering per order.
-        //  - Inject your own OrderEventPublisher (or KafkaTemplate) through the constructor.
-        //  - Question for later (milestone 6): what happens if the DB commit succeeds but Kafka is down?
+        orderEventPublisher.publish(OrderCreated.from(order));
 
+        // Known gap, fixed in milestone 6 (transactional outbox):
+        // the DB commit and the Kafka send are two separate systems ("dual write").
+        // If Kafka is down after the commit, the order exists but the event is never sent.
         return order;
     }
 

@@ -14,9 +14,22 @@ spring:
       ddl-auto: validate
   kafka:
     bootstrap-servers: localhost:9092,localhost:9093,localhost:9094
-    # TODO (milestone 1, you write this): producer settings.
-    #  Look up and decide: key-serializer, value-serializer (JSON for now, Avro in milestone 4),
-    #  and be ready to explain your choice of "acks" in an interview.
+    producer:
+      # Key = orderId (String). Value = OrderCreated as JSON (Avro in milestone 4).
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      # Wait until all in-sync replicas (at least min.insync.replicas=2) have the record.
+      acks: all
+      properties:
+        # Broker drops duplicates caused by producer retries (producer id + sequence number).
+        enable.idempotence: true
+        # Don't put Java class names in the record headers; consumers map JSON to their own types.
+        spring.json.add.type.headers: false
+
+shopstream:
+  kafka:
+    partitions: 3
+    replicas: 3
 
 management:
   endpoints:
