@@ -8,8 +8,8 @@ Services never call each other over REST. Customers talk to the order service ov
 
 | Milestone | What it adds | Status |
 | --- | --- | --- |
-| 1 | 3-broker Kafka cluster (KRaft), order-service REST API, `OrderCreated` producer | In progress |
-| 2 | Payment and notification consumers, consumer groups, rebalancing | Planned |
+| 1 | 3-broker Kafka cluster (KRaft), order-service REST API, `OrderCreated` producer | Done |
+| 2 | Payment and notification consumers, consumer groups, rebalancing | Done |
 | 3 | Reliable delivery: `acks=all`, idempotent producer, idempotent consumer | Planned |
 | 4 | Avro schemas with Schema Registry, schema evolution | Planned |
 | 5 | Inventory service and an event-driven saga with compensation | Planned |
@@ -140,7 +140,11 @@ Requirements: Java 21 and Docker.
 docker compose up -d                      # Kafka (3 brokers), Kafka UI, PostgreSQL
 ./gradlew test                            # runs tests with Testcontainers
 ./gradlew :order-service:bootRun          # order-service on http://localhost:8081
+./gradlew :payment-service:bootRun        # in a second terminal
+./gradlew :notification-service:bootRun   # in a third terminal
 ```
+
+> Until milestone 5 adds inventory-service, payment-service reads `OrderCreated` straight from `order-events`.
 
 Place an order:
 
@@ -201,7 +205,9 @@ docker exec -it order-db psql -U shopstream -d orders -c "select id, status, cre
 shopstream/
   docker-compose.yml     # local infrastructure
   order-service/         # REST API + OrderCreated producer
-  (more services are added in later milestones)
+  payment-service/       # consumes OrderCreated (group payment-service)
+  notification-service/  # consumes OrderCreated (group notification-service)
+  (inventory and analytics services are added in later milestones)
 ```
 
 ## How this project was built

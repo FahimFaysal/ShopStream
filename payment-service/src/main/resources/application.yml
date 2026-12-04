@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: payment-service
+  kafka:
+    bootstrap-servers: localhost:9092,localhost:9093,localhost:9094
+    consumer:
+      # All instances of this service share one group: they split the partitions between them.
+      group-id: payment-service
+      # A new group (no committed offset yet) starts from the oldest event, so no order is missed.
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      properties:
+        # order-service sends no type headers, so tell the deserializer which class to build.
+        spring.json.value.default.type: dev.shopstream.payment.event.OrderCreated
