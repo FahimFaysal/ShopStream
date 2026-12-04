@@ -77,3 +77,14 @@ services:
       POSTGRES_DB: orders
       POSTGRES_USER: shopstream
       POSTGRES_PASSWORD: shopstream
+
+  # Database per service: payment-service has its own database (milestone 3).
+  payment-db:
+    image: postgres:17
+    container_name: payment-db
+    restart: unless-stopped
+    ports: ["5433:5432"]
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: shopstream
+      POSTGRES_PASSWORD: shopstream

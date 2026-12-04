@@ -10,7 +10,7 @@ Services never call each other over REST. Customers talk to the order service ov
 | --- | --- | --- |
 | 1 | 3-broker Kafka cluster (KRaft), order-service REST API, `OrderCreated` producer | Done |
 | 2 | Payment and notification consumers, consumer groups, rebalancing | Done |
-| 3 | Reliable delivery: `acks=all`, idempotent producer, idempotent consumer | Planned |
+| 3 | Reliable delivery: `acks=all`, idempotent producer, idempotent consumer | Done |
 | 4 | Avro schemas with Schema Registry, schema evolution | Planned |
 | 5 | Inventory service and an event-driven saga with compensation | Planned |
 | 6 | Transactional outbox with Debezium (Kafka Connect, CDC) | Planned |
@@ -137,7 +137,7 @@ Every topic uses `orderId` as the key, so all events for one order land in the s
 Requirements: Java 21 and Docker.
 
 ```bash
-docker compose up -d                      # Kafka (3 brokers), Kafka UI, PostgreSQL
+docker compose up -d                      # Kafka (3 brokers), Kafka UI, PostgreSQL (order-db, payment-db)
 ./gradlew test                            # runs tests with Testcontainers
 ./gradlew :order-service:bootRun          # order-service on http://localhost:8081
 ./gradlew :payment-service:bootRun        # in a second terminal
@@ -197,6 +197,14 @@ Open a SQL shell on the order database:
 
 ```bash
 docker exec -it order-db psql -U shopstream -d orders -c "select id, status, created_at from orders;"
+docker exec -it payment-db psql -U shopstream -d payments -c "select order_id, amount, status from payments;"
+```
+
+Replay every order to payment-service (stop payment-service first). Each order is still charged only once:
+
+```bash
+docker exec kafka-1 /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka-1:29092 \
+  --group payment-service --topic order-events --reset-offsets --to-earliest --execute
 ```
 
 ## Project structure
@@ -205,7 +213,7 @@ docker exec -it order-db psql -U shopstream -d orders -c "select id, status, cre
 shopstream/
   docker-compose.yml     # local infrastructure
   order-service/         # REST API + OrderCreated producer
-  payment-service/       # consumes OrderCreated (group payment-service)
+  payment-service/       # consumes OrderCreated, charges each order exactly once (idempotent consumer)
   notification-service/  # consumes OrderCreated (group notification-service)
   (inventory and analytics services are added in later milestones)
 ```

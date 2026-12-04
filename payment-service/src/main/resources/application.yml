@@ -1,6 +1,13 @@
 spring:
   application:
     name: payment-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/payments
+    username: shopstream
+    password: shopstream
+  jpa:
+    hibernate:
+      ddl-auto: validate
   kafka:
     bootstrap-servers: localhost:9092,localhost:9093,localhost:9094
     consumer:
@@ -13,3 +20,8 @@ spring:
       properties:
         # order-service sends no type headers, so tell the deserializer which class to build.
         spring.json.value.default.type: dev.shopstream.payment.event.OrderCreated
+    listener:
+      # Commit the offset after every record instead of after every poll batch.
+      # A crash then redelivers at most the one record that was in progress, not the whole batch.
+      # Duplicates are still possible (at-least-once), so PaymentService must be idempotent.
+      ack-mode: record
