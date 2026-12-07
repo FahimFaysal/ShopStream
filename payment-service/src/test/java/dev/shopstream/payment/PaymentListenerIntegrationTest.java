@@ -83,6 +83,24 @@ class PaymentListenerIntegrationTest {
         assertThat(paymentsFor(orderId)).hasSize(1);
     }
 
+    @Test
+    void neverChargesAnOrderWithoutAnAmount() throws Exception {
+        UUID orderId = UUID.randomUUID();
+
+        // A poison message: valid JSON, but totalAmount is missing, so it can never be charged.
+        sendJson(orderId, """
+                {"orderId":"%s","customerId":"c-1","productId":"p-42","quantity":2,
+                 "createdAt":"2026-12-04T10:00:00Z"}
+                """.formatted(orderId));
+
+        // charge() throws InvalidOrderEventException on every attempt.
+        // Spring Kafka's default error handler (DefaultErrorHandler) tries a failing record 10 times
+        // (the first attempt + 9 retries, no wait between them), then logs an ERROR and skips it.
+        verify(paymentService, timeout(20_000).times(10))
+                .charge(argThat((OrderCreated e) -> e.orderId().equals(orderId)));
+        assertThat(paymentsFor(orderId)).isEmpty();
+    }
+
     // Mockito records the call when charge() starts, so wait until its transaction has committed.
     private List<Payment> awaitPayments(UUID orderId) throws InterruptedException {
         long deadline = System.currentTimeMillis() + 10_000;
@@ -104,10 +122,13 @@ class PaymentListenerIntegrationTest {
 
     private static void send(UUID orderId) throws Exception {
         // The same JSON that order-service publishes (no type headers).
-        String json = """
+        sendJson(orderId, """
                 {"orderId":"%s","customerId":"c-1","productId":"p-42","quantity":2,
                  "totalAmount":59.98,"createdAt":"2026-12-04T10:00:00Z"}
-                """.formatted(orderId);
+                """.formatted(orderId));
+    }
+
+    private static void sendJson(UUID orderId, String json) throws Exception {
         try (var producer = new KafkaProducer<String, String>(Map.of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers(),
                 ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,

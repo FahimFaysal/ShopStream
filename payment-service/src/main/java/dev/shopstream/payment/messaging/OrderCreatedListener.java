@@ -33,9 +33,17 @@ public class OrderCreatedListener {
         try {
             paymentService.charge(event);
         } catch (DataIntegrityViolationException e) {
-            // Two consumers raced on the same order and the other one saved first:
-            // the UNIQUE(order_id) constraint stopped the second charge. Nothing left to do.
-            log.info("Order {} was charged by another consumer at the same time, skipping", event.orderId());
+            // UNIQUE(order_id) is not the only constraint that can fail: NOT NULL or VARCHAR(64) can fail too.
+            // So only treat this as a duplicate when a payment for this order really exists now:
+            // two consumers raced on the same order and the other one saved first.
+            if (paymentService.isCharged(event.orderId())) {
+                log.info("Order {} was charged by another consumer at the same time, skipping", event.orderId());
+                return;
+            }
+            // Any other database error is a real failure: rethrow it, so it is retried and logged as an ERROR
+            // instead of being hidden (milestone 3 bug).
+            throw e;
         }
+        // InvalidOrderEventException is not caught here on purpose: Spring Kafka's error handler deals with it.
     }
 }

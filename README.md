@@ -220,4 +220,4 @@ shopstream/
 
 ## How this project was built
 
-I used an AI assistant (Claude) as a pair programmer for scaffolding, explanations and code review. The architecture, the Kafka design decisions and the core Kafka code are my own, and I can explain every line.
+I used an AI coding assistant (Claude) as a pair programmer for parts of the code, tests and documentation. I direct the work milestone by milestone, review every change, and run the tests and failure scenarios myself.
