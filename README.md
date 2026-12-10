@@ -11,7 +11,7 @@ Services never call each other over REST. Customers talk to the order service ov
 | 1 | 3-broker Kafka cluster (KRaft), order-service REST API, `OrderCreated` producer | Done |
 | 2 | Payment and notification consumers, consumer groups, rebalancing | Done |
 | 3 | Reliable delivery: `acks=all`, idempotent producer, idempotent consumer | Done |
-| 4 | Avro schemas with Schema Registry, schema evolution | Planned |
+| 4 | Avro schemas with Schema Registry, schema evolution | In progress (Schema Registry running) |
 | 5 | Inventory service and an event-driven saga with compensation | Planned |
 | 6 | Transactional outbox with Debezium (Kafka Connect, CDC) | Planned |
 | 7 | Retry topics, dead letter topic, poison pill handling | Planned |
@@ -128,6 +128,7 @@ Every topic uses `orderId` as the key, so all events for one order land in the s
 
 - Java 21, Spring Boot 4.1, Spring for Apache Kafka, Gradle (multi-module)
 - Apache Kafka 4.1 (3 brokers, KRaft mode, replication factor 3, `min.insync.replicas=2`)
+- Confluent Schema Registry 8.1 (Avro schemas, compatibility checks)
 - PostgreSQL 17, Flyway
 - JUnit 5, Testcontainers (real Kafka and PostgreSQL in tests)
 - Docker Compose, Kafka UI
@@ -137,7 +138,7 @@ Every topic uses `orderId` as the key, so all events for one order land in the s
 Requirements: Java 21 and Docker.
 
 ```bash
-docker compose up -d                      # Kafka (3 brokers), Kafka UI, PostgreSQL (order-db, payment-db)
+docker compose up -d                      # Kafka (3 brokers), Schema Registry, Kafka UI, PostgreSQL (order-db, payment-db)
 ./gradlew test                            # runs tests with Testcontainers
 ./gradlew :order-service:bootRun          # order-service on http://localhost:8081
 ./gradlew :payment-service:bootRun        # in a second terminal
@@ -153,7 +154,14 @@ curl -s -X POST localhost:8081/orders -H 'Content-Type: application/json' \
   -d '{"customerId":"c-1","productId":"p-42","quantity":2,"totalAmount":59.98}'
 ```
 
-Kafka UI: http://localhost:8080
+Kafka UI: http://localhost:8080 (the "Schema Registry" menu lists all schemas)
+
+Schema Registry REST API: http://localhost:8085 (port 8081 is taken by order-service)
+
+```bash
+curl -s localhost:8085/subjects          # all registered schemas, [] at the start
+curl -s localhost:8085/config            # default compatibility rule: BACKWARD
+```
 
 ### Useful Docker commands
 

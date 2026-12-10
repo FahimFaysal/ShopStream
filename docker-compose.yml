@@ -1,8 +1,10 @@
-# ShopStream local infrastructure (milestone 1)
-# 3 Kafka brokers in KRaft mode (no ZooKeeper), PostgreSQL for order-service, Kafka UI.
+# ShopStream local infrastructure
+# 3 Kafka brokers in KRaft mode (no ZooKeeper), Schema Registry, Kafka UI,
+# and one PostgreSQL database per service.
 #
 #   docker compose up -d
-#   Kafka UI:  http://localhost:8080
+#   Kafka UI:         http://localhost:8080
+#   Schema Registry:  http://localhost:8085   (REST API)
 #   Brokers from your laptop: localhost:9092,localhost:9093,localhost:9094
 
 x-kafka-common: &kafka-common
@@ -58,15 +60,38 @@ services:
       KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093,EXTERNAL://:9094
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-3:29092,EXTERNAL://localhost:9094
 
+  # Schema Registry (milestone 4): stores the Avro schema of every event and checks
+  # that a new version of a schema stays compatible with the old one.
+  # It keeps its data in a Kafka topic (_schemas), so it needs no database of its own.
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.1.4
+    container_name: schema-registry
+    restart: unless-stopped
+    # Inside Docker it listens on its default port 8081. On your laptop 8081 is already
+    # used by order-service, so it is published as 8085.
+    ports: ["8085:8081"]
+    depends_on: [kafka-1, kafka-2, kafka-3]
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      # Connects to the brokers on the INTERNAL listener, like Kafka UI.
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka-1:29092,kafka-2:29092,kafka-3:29092
+      # The _schemas topic gets 3 copies, like our other topics: losing it means losing every schema.
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 3
+      # Default rule for new schema versions (can be changed per subject later).
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: backward
+
   kafka-ui:
     image: kafbat/kafka-ui:latest
     container_name: kafka-ui
     restart: unless-stopped
     ports: ["8080:8080"]
-    depends_on: [kafka-1, kafka-2, kafka-3]
+    depends_on: [kafka-1, kafka-2, kafka-3, schema-registry]
     environment:
       KAFKA_CLUSTERS_0_NAME: shopstream
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
+      # Shows schemas in the UI ("Schema Registry" menu) and decodes Avro messages.
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
 
   order-db:
     image: postgres:17
